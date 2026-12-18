@@ -2,6 +2,7 @@ package commands
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
@@ -24,7 +25,7 @@ const msgAgentUpdating = "Agent update in progress, retry shortly"
 // update that arrived meanwhile, after the run's post-patch report.
 func beginPatchRun() (end func(), ok bool) {
 	patchUpdateMu.Lock()
-	if agentUpdating {
+	if agentUpdating || fleetBusy {
 		patchUpdateMu.Unlock()
 		return nil, false
 	}
@@ -51,6 +52,10 @@ func beginPatchRun() (end func(), ok bool) {
 // updateAgentUnlessPatching updates the agent now, or defers it while a patch run is active.
 func updateAgentUnlessPatching() (deferred bool, err error) {
 	patchUpdateMu.Lock()
+	if fleetBusy {
+		patchUpdateMu.Unlock()
+		return false, fmt.Errorf("fleet action active")
+	}
 	if activePatchRuns > 0 {
 		agentUpdateDeferred = true
 		patchUpdateMu.Unlock()

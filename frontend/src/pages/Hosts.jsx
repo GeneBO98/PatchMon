@@ -39,6 +39,7 @@ import {
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import AddHostWizard from "../components/AddHostWizard";
+import FleetActions from "../components/FleetActions";
 import HostStatusPills from "../components/HostStatusPills";
 import {
 	AgentVersionIndicators,
@@ -1905,6 +1906,7 @@ const Hosts = () => {
 									{selectedHosts.length} host
 									{selectedHosts.length !== 1 ? "s" : ""} selected
 								</span>
+								<FleetActions ids={selectedHosts} />
 								<button
 									type="button"
 									onClick={handleBulkFetchReport}

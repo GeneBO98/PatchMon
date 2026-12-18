@@ -22,6 +22,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import UpdateStatusBadge, {
 	RecreateNeededBadge,
 } from "../components/docker/UpdateStatusBadge";
+import FleetActions from "../components/FleetActions";
 import ModalPortal from "../components/ui/ModalPortal";
 import { useAuth } from "../contexts/AuthContext";
 import { useToast } from "../contexts/ToastContext";
@@ -889,6 +890,7 @@ const Docker = () => {
 						)}
 						{activeTab === "images" && (
 							<>
+								<FleetActions />
 								<select
 									value={sourceFilter}
 									onChange={(e) => setSourceFilter(e.target.value)}

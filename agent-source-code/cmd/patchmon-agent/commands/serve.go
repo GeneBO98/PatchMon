@@ -501,6 +501,8 @@ func runServiceLoop(stopCh <-chan struct{}) error {
 			case "docker_inventory_refresh":
 				logger.Info("Refreshing Docker inventory on server request...")
 				go refreshDockerInventory(ctx)
+			case "fleet_action":
+				go handleFleet(ctx, m.fleet)
 			case "docker_image_check":
 				logger.Info("Running Docker image update check on server request...")
 				go triggerDockerImageCheck(ctx)
@@ -1394,6 +1396,7 @@ func startIntegrationMonitoring(ctx context.Context, eventChan chan<- interface{
 }
 
 type wsMsg struct {
+	fleet                     fleetRequest
 	kind                      string
 	interval                  int
 	complianceScanInterval    int
@@ -1903,6 +1906,7 @@ func connectOnce(out chan<- wsMsg, backoff *time.Duration) (connected bool, err 
 			return connected, err
 		}
 		var payload struct {
+			fleetRequest
 			Type                      string                 `json:"type"`
 			UpdateInterval            int                    `json:"update_interval"`
 			ComplianceScanInterval    int                    `json:"compliance_scan_interval"`
@@ -1968,6 +1972,8 @@ func connectOnce(out chan<- wsMsg, backoff *time.Duration) (connected bool, err 
 		case "docker_image_check":
 			logger.Info("docker_image_check received")
 			dispatchWSMessage(out, wsMsg{kind: "docker_image_check"})
+		case "fleet_action":
+			dispatchWSMessage(out, wsMsg{kind: "fleet_action", fleet: payload.fleetRequest})
 		case "run_patch":
 			if payload.PatchRunID == "" {
 				logger.Warn("run_patch missing patch_run_id")
