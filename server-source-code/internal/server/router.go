@@ -648,6 +648,15 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 			r.With(middleware.RequirePermission("can_manage_patching", permissionsStore), hostctx.RequireModule("patching")).Post("/patching/runs/{id}/stop", patchingHandler.StopRun)
 			r.With(middleware.RequirePermission("can_manage_patching", permissionsStore), hostctx.RequireModule("patching")).Delete("/patching/runs/{id}", patchingHandler.DeleteRun)
 			r.With(middleware.RequirePermission("can_manage_patching", permissionsStore), hostctx.RequireModule("patching")).Post("/patching/trigger", patchingHandler.Trigger)
+			r.Group(func(op chi.Router) {
+				for _, permission := range []string{"can_view_hosts", "can_manage_hosts", "can_manage_patching", "can_manage_docker", "can_manage_settings"} {
+					op.Use(middleware.RequirePermission(permission, permissionsStore))
+				}
+				op.Use(hostctx.RequireModule("patching"))
+				op.Use(hostctx.RequireModule("docker"))
+				op.Get("/fleet/overview", fleet.Overview)
+				op.Post("/fleet/change", fleet.Change)
+			})
 			r.With(middleware.RequirePermission("can_manage_patching", permissionsStore), hostctx.RequireModule("patching")).Get("/fleet/packages/{id}", fleet.Packages)
 			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore), middleware.RequirePermission("can_manage_patching", permissionsStore), hostctx.RequireModule("patching")).Post("/fleet/reboot", fleet.Dispatch)
 			r.With(middleware.RequirePermission("can_manage_docker", permissionsStore), hostctx.RequireModule("docker")).Get("/fleet/images", fleet.Images)

@@ -139,6 +139,7 @@ const Docker = () => {
 			return response.data;
 		},
 		enabled: activeTab === "images",
+		refetchInterval: 30000,
 	});
 
 	// Fetch hosts

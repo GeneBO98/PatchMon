@@ -278,6 +278,17 @@ const Layout = ({ children }) => {
 			const assetItems = [];
 
 			if (canViewHosts()) {
+				if (
+					canManageSettings() &&
+					hasPermission("can_manage_hosts") &&
+					hasPermission("can_manage_docker") &&
+					hasPermission("can_manage_patching")
+				) {
+					assetItems.push(
+						{ name: "Fleet", href: "/fleet", icon: Shield },
+						{ name: "Activity", href: "/fleet?tab=Activity", icon: Clock },
+					);
+				}
 				assetItems.push({ name: "Hosts", href: "/hosts", icon: Server });
 				assetItems.push({
 					name: "Repos",
@@ -531,6 +542,7 @@ const Layout = ({ children }) => {
 		const path = location.pathname;
 
 		if (path === "/") return "Dashboard";
+		if (path === "/fleet") return "Fleet";
 		if (path === "/hosts") return "Hosts";
 		if (path === "/packages") return "Packages";
 		if (path === "/reporting") return "Reporting";

@@ -1,0 +1,27 @@
+.fleet-page{display:grid;gap:1rem;min-width:0;grid-template-columns:minmax(0,1fr);padding-bottom:3rem;font-size:.875rem}
+.fleet-page :is(header,nav,.tools){display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.fleet-page header{justify-content:space-between}
+.fleet-page h1{font-size:1.65rem;font-weight:650}
+.fleet-page h2{font-size:1.125rem;font-weight:600}
+.fleet-page p{opacity:.85;margin:.45rem 0}
+.fleet-page :is(button,select,input:not([type=checkbox]),summary){cursor:pointer;border:1px solid #8994aa66;border-radius:.5rem;padding:.5rem .75rem;min-height:2.4rem;color:inherit;background:transparent}
+.fleet-page select option{color:#182433;background:white}
+.fleet-page button:not(:disabled):hover,.fleet-page tr[aria-selected=true]{background:#0d948817}
+.fleet-page button[aria-pressed=true],.fleet-page button[aria-pressed=true]:hover{background:#0f766e;color:white;border-color:#0f766e}
+.fleet-page button:disabled{opacity:.48;cursor:not-allowed}
+.fleet-page .counts{display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:.5rem}
+.fleet-page .counts button{text-align:left;font-size:.77rem}
+.fleet-page strong{display:block;font-weight:650}
+.fleet-page .counts strong{font-size:1.5rem}
+.fleet-page .selected,.fleet-page article,.fleet-page [role=status]{padding:.85rem;border-radius:.7rem;border:1px solid #0d948859;background:#0d948810}
+.fleet-page .flow{overflow:auto;max-height:60vh;border-radius:.65rem;border:1px solid #8994aa59}
+.fleet-page table{width:100%;text-align:left}
+.fleet-page th{position:sticky;top:0;background:#edf2f7;text-transform:capitalize}
+.dark .fleet-page th{background:#202c3d}
+.fleet-page :is(td,th){padding:.65rem;border-bottom:1px solid #8994aa33;min-width:max-content}
+.fleet-page th button{border:none;padding:0;text-transform:capitalize;white-space:nowrap}
+.fleet-page a{color:#0f766e;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.dark .fleet-page a{color:#5eead4}
+.fleet-page small{display:block;opacity:.8;white-space:nowrap}
+.fleet-page input[type=checkbox]{width:1rem;height:1rem;accent-color:#0f766e}
+.fleet-page .flow p{padding:1rem}

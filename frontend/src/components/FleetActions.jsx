@@ -27,7 +27,10 @@ export function batches(row, scope) {
 	return pages;
 }
 async function targets(kind, ids) {
-	if (kind === "deploy") return (await api.get("/fleet/images")).data;
+	if (kind === "deploy")
+		return (await api.get("/fleet/images")).data.filter(
+			(row) => !ids.length || ids.includes(row.host),
+		);
 	const rows = [];
 	for (const id of ids) {
 		try {
@@ -288,7 +291,7 @@ function Review({ kind, ids, containerId, close }) {
 		</ModalPortal>
 	);
 }
-export default function FleetActions({ ids, containerId }) {
+export default function FleetActions({ ids, containerId, withDocker = false }) {
 	const { canManagePatching, canManageHosts, canManageDocker } = useAuth();
 	const [review, setReview] = useState(null);
 	function button(kind, Icon) {
@@ -312,7 +315,7 @@ export default function FleetActions({ ids, containerId }) {
 				canManagePatching() &&
 				canManageHosts() &&
 				button("reboot", RotateCw)}
-			{!ids && canManageDocker() && button("deploy", Container)}
+			{(!ids || withDocker) && canManageDocker() && button("deploy", Container)}
 			{review && <Review {...review} close={() => setReview(null)} />}
 		</>
 	);

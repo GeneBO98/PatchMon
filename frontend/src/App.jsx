@@ -24,6 +24,7 @@ import Compliance from "./pages/Compliance";
 // Eager load main nav pages for instant navigation (no loading flash)
 import Dashboard from "./pages/Dashboard";
 import Docker from "./pages/Docker";
+import Fleet from "./pages/Fleet";
 import Hosts from "./pages/Hosts";
 import Login from "./pages/Login";
 import Packages from "./pages/Packages";
@@ -157,6 +158,14 @@ function AppRoutes() {
 						element={
 							<ProtectedRoute requirePermission="can_view_dashboard">
 								<Dashboard />
+							</ProtectedRoute>
+						}
+					/>
+					<Route
+						path="/fleet"
+						element={
+							<ProtectedRoute requirePermission="can_manage_settings">
+								<Fleet />
 							</ProtectedRoute>
 						}
 					/>
