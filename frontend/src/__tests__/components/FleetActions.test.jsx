@@ -109,3 +109,22 @@ it("invalidates deployment approval when selection changes", async () => {
 	expect(approval.checked).toBe(false);
 	expect(api.post).not.toHaveBeenCalled();
 });
+it("limits a row update to the chosen container and requires confirmation", async () => {
+	api.get.mockResolvedValue({
+		data: ["web", "worker"].map((id) => ({
+			id,
+			host: "h",
+			name: "host",
+			container: id,
+			image: id + ":latest",
+		})),
+	});
+	render(<FleetActions containerId="web" />);
+	fireEvent.click(screen.getByText("Update"));
+	await screen.findByText("web:latest");
+	expect(screen.queryByText("worker:latest")).toBeNull();
+	const [target, approval] = screen.getAllByRole("checkbox");
+	expect(target.checked).toBe(true);
+	expect(approval.checked).toBe(false);
+	expect(api.post).not.toHaveBeenCalled();
+});

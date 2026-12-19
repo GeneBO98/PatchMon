@@ -64,6 +64,13 @@ const Docker = () => {
 		usePageRefresh(DOCKER_REFRESH_KEYS);
 
 	useTabParam(activeTab);
+	const { data: candidates = [] } = useQuery({
+		queryKey: ["docker", "fleet", "images"],
+		queryFn: async () => (await api.get("/fleet/images")).data,
+		enabled: activeTab === "containers" && canManageDocker(),
+		refetchInterval: 30000,
+	});
+	const eligible = new Set(candidates.map((row) => row.id));
 
 	useEffect(() => {
 		if (urlTab && VALID_DOCKER_TABS.includes(urlTab)) {
@@ -1026,6 +1033,9 @@ const Docker = () => {
 
 											{/* Actions */}
 											<div className="flex items-center justify-end gap-3 pt-2 border-t border-secondary-200 dark:border-secondary-600">
+												{eligible.has(container.id) && (
+													<FleetActions containerId={container.id} />
+												)}
 												<Link
 													to={`/docker/containers/${container.id}`}
 													className="text-primary-600 hover:text-primary-900 dark:text-primary-400 dark:hover:text-primary-300 inline-flex items-center gap-1 text-sm"
@@ -1135,6 +1145,9 @@ const Docker = () => {
 													</td>
 													<td className="px-4 py-2 whitespace-nowrap text-center">
 														<div className="flex items-center justify-center gap-3">
+															{eligible.has(container.id) && (
+																<FleetActions containerId={container.id} />
+															)}
 															<Link
 																to={`/docker/containers/${container.id}`}
 																className="text-primary-600 hover:text-primary-900 dark:text-primary-400 dark:hover:text-primary-300 inline-flex items-center gap-1"

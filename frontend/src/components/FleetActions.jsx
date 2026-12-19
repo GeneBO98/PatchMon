@@ -89,11 +89,11 @@ async function action(kind, row, scope, progress) {
 	return "unknown";
 }
 
-function Review({ kind, ids, close }) {
+function Review({ kind, ids, containerId, close }) {
 	const dialog = useRef(null);
 	const [items, setItems] = useState(null),
 		[scope, setScope] = useState("security"),
-		[chosen, setChosen] = useState([]),
+		[chosen, setChosen] = useState(containerId ? [containerId] : []),
 		[confirm, setConfirm] = useState(false),
 		[phase, setPhase] = useState("review"),
 		[status, setStatus] = useState({}),
@@ -108,7 +108,10 @@ function Review({ kind, ids, close }) {
 		let ignore = false;
 		targets(kind, ids)
 			.then((rows) => {
-				if (!ignore) setItems(rows);
+				if (!ignore)
+					setItems(
+						containerId ? rows.filter((row) => row.id === containerId) : rows,
+					);
 			})
 			.catch(() => {
 				if (!ignore)
@@ -120,7 +123,7 @@ function Review({ kind, ids, close }) {
 			ignore = true;
 			element.close();
 		};
-	}, [kind, ids]);
+	}, [kind, ids, containerId]);
 	const selected = (items || []).filter(
 		(r) =>
 			!r.error &&
@@ -285,7 +288,7 @@ function Review({ kind, ids, close }) {
 		</ModalPortal>
 	);
 }
-export default function FleetActions({ ids }) {
+export default function FleetActions({ ids, containerId }) {
 	const { canManagePatching, canManageHosts, canManageDocker } = useAuth();
 	const [review, setReview] = useState(null);
 	function button(kind, Icon) {
@@ -293,10 +296,12 @@ export default function FleetActions({ ids }) {
 			<button
 				type="button"
 				className="btn-outline inline-flex items-center gap-2"
-				onClick={() => setReview({ kind, ids: ids ? [...new Set(ids)] : [] })}
+				onClick={() =>
+					setReview({ kind, containerId, ids: ids ? [...new Set(ids)] : [] })
+				}
 			>
 				<Icon size={16} />
-				{titles[kind]}
+				{containerId ? "Update" : titles[kind]}
 			</button>
 		);
 	}
