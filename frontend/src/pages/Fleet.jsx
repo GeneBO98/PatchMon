@@ -911,6 +911,7 @@ export default function Fleet() {
 				<>
 					<div className="tools">
 						<FleetActions />
+						<FleetActions rollback />
 						<Link to="/docker?tab=containers">Manage containers</Link>
 						<Link to="/docker?tab=images">Check registries</Link>
 					</div>

@@ -1,0 +1,13 @@
+[Unit]
+Description=PatchMon fleet controller
+After=docker.service
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 -B /usr/local/lib/patchmon-fleet/worker.py
+StateDirectory=patchmon-fleet
+StateDirectoryMode=0700
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=read-only

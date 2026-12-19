@@ -9,6 +9,7 @@ const titles = {
 	patch: "Request patches",
 	reboot: "Reboot hosts",
 	deploy: "Pull & deploy",
+	rollback: "Roll back image",
 };
 const scopes = {
 	security: "Security only",
@@ -27,10 +28,10 @@ export function batches(row, scope) {
 	return pages;
 }
 async function targets(kind, ids) {
-	if (kind === "deploy")
-		return (await api.get("/fleet/images")).data.filter(
-			(row) => !ids.length || ids.includes(row.host),
-		);
+	if (kind === "deploy" || kind === "rollback")
+		return (
+			await api.get(kind === "rollback" ? "/fleet/rollback" : "/fleet/images")
+		).data.filter((row) => !ids.length || ids.includes(row.host));
 	const rows = [];
 	for (const id of ids) {
 		try {
@@ -77,7 +78,7 @@ async function action(kind, row, scope, progress) {
 	}
 	const { data } = await api.post(`/fleet/${kind}`, {
 		host: row.host,
-		target: kind === "deploy" ? row.id : "",
+		target: kind === "deploy" || kind === "rollback" ? row.id : "",
 		confirm: kind,
 	});
 	for (let i = 0; i < 245; i++) {
@@ -102,7 +103,7 @@ function Review({ kind, ids, containerId, close }) {
 		[status, setStatus] = useState({}),
 		[error, setError] = useState("");
 	const patch = kind === "patch",
-		deploy = kind === "deploy",
+		deploy = kind === "deploy" || kind === "rollback",
 		busy = phase === "working",
 		locked = phase !== "review";
 	useEffect(() => {
@@ -166,9 +167,11 @@ function Review({ kind, ids, containerId, close }) {
 						<p className="my-2 text-sm">
 							{patch
 								? "Review APT packages below. Each request needs approval in Patching. Lists over 100 are split into multiple requests."
-								: deploy
-									? "Running containers with an available update or stale image. Only locally authorized Compose services can be recreated. Deployment may cause downtime."
-									: "Each selected Linux agent will request an immediate restart. Requests are sent in sequence without waiting for hosts to return."}
+								: kind === "rollback"
+									? "Only opted-in services with a matching local checkpoint can roll back. This recreates the service and does not reverse migrations or restore data. Verify compatibility and backups first."
+									: deploy
+										? "Running containers with an available update or stale image. Only locally authorized Compose services can be recreated. Deployment may cause downtime."
+										: "Each selected Linux agent will request an immediate restart. Requests are sent in sequence without waiting for hosts to return."}
 						</p>
 						{patch && (
 							<div className="flex flex-wrap gap-2">
@@ -195,7 +198,9 @@ function Review({ kind, ids, containerId, close }) {
 							(!items
 								? "Loading inventory…"
 								: !items.length
-									? "No running containers with pending updates."
+									? kind === "rollback"
+										? "No running containers."
+										: "No running containers with pending updates."
 									: null)}
 						{items?.map((r) => (
 							<div key={r.id} className="py-3 text-sm break-words">
@@ -291,7 +296,12 @@ function Review({ kind, ids, containerId, close }) {
 		</ModalPortal>
 	);
 }
-export default function FleetActions({ ids, containerId, withDocker = false }) {
+export default function FleetActions({
+	ids,
+	containerId,
+	withDocker = false,
+	rollback = false,
+}) {
 	const { canManagePatching, canManageHosts, canManageDocker } = useAuth();
 	const [review, setReview] = useState(null);
 	function button(kind, Icon) {
@@ -315,7 +325,12 @@ export default function FleetActions({ ids, containerId, withDocker = false }) {
 				canManagePatching() &&
 				canManageHosts() &&
 				button("reboot", RotateCw)}
-			{(!ids || withDocker) && canManageDocker() && button("deploy", Container)}
+			{(!ids || withDocker) &&
+				canManageDocker() &&
+				button(
+					rollback ? "rollback" : "deploy",
+					rollback ? RotateCw : Container,
+				)}
 			{review && <Review {...review} close={() => setReview(null)} />}
 		</>
 	);

@@ -52,9 +52,15 @@ const outdated = ` FROM docker_containers c JOIN hosts h ON h.id=c.host_id
  LEFT JOIN docker_image_checks d ON d.host_id=c.host_id AND d.image_id=c.image_id
  WHERE (c.image_stale OR d.status='update_available') AND lower(c.status)='running' `
 
+const runningContainers = " FROM docker_containers c JOIN hosts h ON h.id=c.host_id WHERE lower(c.status)='running' "
+
 func (f Fleet) Images(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	rows, err := f.DB.DB(ctx).Raw(ctx, `SELECT c.id,c.host_id,h.friendly_name,c.name,c.image_name,c.image_tag`+outdated+" ORDER BY h.friendly_name,c.name")
+	which := outdated
+	if strings.HasSuffix(r.URL.Path, "/rollback") {
+		which = runningContainers
+	}
+	rows, err := f.DB.DB(ctx).Raw(ctx, `SELECT c.id,c.host_id,h.friendly_name,c.name,c.image_name,c.image_tag`+which+" ORDER BY h.friendly_name,c.name")
 	if err != nil {
 		Error(w, 500, "Docker inventory unavailable")
 		return
@@ -88,6 +94,9 @@ func (f Fleet) Dispatch(w http.ResponseWriter, r *http.Request) {
 	if strings.HasSuffix(r.URL.Path, "/deploy") {
 		action = "deploy"
 	}
+	if strings.HasSuffix(r.URL.Path, "/rollback") {
+		action = "rollback"
+	}
 	if decodeJSON(r, &req) != nil || !isValidPatchUUID(req.Host) || req.Confirm != action {
 		Error(w, 400, "Explicit confirmation required")
 		return
@@ -102,8 +111,12 @@ func (f Fleet) Dispatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	target := ""
-	if action == "deploy" {
-		if db.RawQueryRow(ctx, "SELECT c.container_id"+outdated+" AND c.host_id=$1 AND c.id=$2", h.ID, req.Target).Scan(&target) != nil || target == "" {
+	if action == "deploy" || action == "rollback" {
+		which := outdated
+		if action == "rollback" {
+			which = runningContainers
+		}
+		if db.RawQueryRow(ctx, "SELECT c.container_id"+which+" AND c.host_id=$1 AND c.id=$2", h.ID, req.Target).Scan(&target) != nil || target == "" {
 			Error(w, 409, "Refresh Docker inventory")
 			return
 		}
@@ -153,8 +166,8 @@ func (f Fleet) Result(w http.ResponseWriter, r *http.Request) {
 			Error(w, 400, "Invalid action")
 			return
 		}
-	case "deployed", "not-configured", "unhealthy":
-		if a.Action != "deploy" {
+	case "rolled-back", "no-checkpoint", "deployed", "not-configured", "unhealthy":
+		if a.Action != "deploy" && a.Action != "rollback" {
 			Error(w, 400, "Invalid action")
 			return
 		}

@@ -16,7 +16,7 @@ var fleetID = regexp.MustCompile("^[a-f0-9-]{36}$")
 var containerID = regexp.MustCompile("^[a-f0-9]{12,64}$")
 
 func (a fleetRequest) valid() bool {
-	return fleetID.MatchString(a.ID) && ((a.Action == "reboot" && a.Container == "") || (a.Action == "deploy" && containerID.MatchString(a.Container)))
+	return fleetID.MatchString(a.ID) && ((a.Action == "reboot" && a.Container == "") || ((a.Action == "deploy" || a.Action == "rollback") && containerID.MatchString(a.Container)))
 }
 func handleFleet(ctx context.Context, a fleetRequest) {
 	if !a.valid() {
@@ -45,7 +45,7 @@ func handleFleet(ctx context.Context, a fleetRequest) {
 	defer func() { patchUpdateMu.Lock(); fleetBusy = false; patchUpdateMu.Unlock() }()
 	result := executeFleet(ctx, a)
 	report(result)
-	if result == "deployed" {
+	if result == "deployed" || result == "rolled-back" {
 		go refreshDockerInventory(ctx)
 	}
 }

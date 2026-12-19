@@ -71,12 +71,72 @@ func TestFleetCompose(t *testing.T) {
 					return "", nil
 				}
 			}
-			if got := deployCompose(id, target, func(string) bool { return tc.mode != "untrusted" }, fake); got != tc.want {
+			if got := deployCompose(id, target, func(string) bool { return tc.mode != "untrusted" }, false, false, fake); got != tc.want {
 				t.Fatal(got)
 			}
 			if started != (tc.mode == "ok" || tc.mode == "bad health") {
 				t.Fatal("unexpected change")
 			}
 		})
+	}
+}
+
+func TestCheckpoint(t *testing.T) {
+	service := composeTarget{"demo", "web", "/opt/demo.yaml"}
+	id := strings.Repeat("a", 64)
+	old := "sha256:" + strings.Repeat("b", 64)
+	next := "sha256:" + strings.Repeat("c", 64)
+	var tag string
+	var upgraded, reverse bool
+	docker := func(args ...string) (string, error) {
+		cmd := strings.Join(args, " ")
+		switch {
+		case strings.HasSuffix(cmd, "ps -q web"):
+			return id, nil
+		case strings.Contains(cmd, "config --images"), strings.Contains(cmd, "Config.Image"):
+			return "demo:latest", nil
+		case args[0] == "tag":
+			if args[1] != old {
+				t.Fatal("wrong image")
+			}
+			tag = args[2]
+			return "", nil
+		case args[0] == "image":
+			if args[len(args)-1] == "demo:latest" {
+				return next, nil
+			}
+			if tag == "" || tag != args[len(args)-1] {
+				return "", errors.New("missing")
+			}
+			return old, nil
+		case strings.Contains(cmd, "{{.Image}}"):
+			if upgraded {
+				return next, nil
+			}
+			return old, nil
+		case strings.Contains(cmd, "pull web"):
+			return "", nil
+		case strings.Contains(cmd, "up -d"):
+			if reverse && strings.Count(cmd, " -f ") != 2 {
+				t.Fatal("missing rollback override")
+			}
+			upgraded = !reverse
+			return "", nil
+		}
+		t.Fatal(cmd)
+		return "", nil
+	}
+	call := func() string {
+		return deployCompose(id, []composeTarget{service}, func(string) bool { return true }, reverse, true, docker)
+	}
+	if call() != "deployed" || tag == "" {
+		t.Fatal("missing checkpoint")
+	}
+	reverse = true
+	if call() != "rolled-back" || upgraded {
+		t.Fatal("rollback failed")
+	}
+	if call() != "no-checkpoint" {
+		t.Fatal("stale checkpoint reused")
 	}
 }
