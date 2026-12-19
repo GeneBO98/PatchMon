@@ -64,13 +64,19 @@ const Docker = () => {
 		usePageRefresh(DOCKER_REFRESH_KEYS);
 
 	useTabParam(activeTab);
-	const { data: candidates = [] } = useQuery({
+	const {
+		data: candidates = [],
+		isError: candidateError,
+		isLoading: checkingCandidates,
+	} = useQuery({
 		queryKey: ["docker", "fleet", "images"],
 		queryFn: async () => (await api.get("/fleet/images")).data,
 		enabled: activeTab === "containers" && canManageDocker(),
 		refetchInterval: 30000,
 	});
 	const eligible = new Set(candidates.map((row) => row.id));
+	const [picked, setPicked] = useState([]);
+	const [updatesOnly, setUpdatesOnly] = useState(false);
 
 	useEffect(() => {
 		if (urlTab && VALID_DOCKER_TABS.includes(urlTab)) {
@@ -271,7 +277,7 @@ const Docker = () => {
 	// Filter and sort containers
 	const filteredContainers = useMemo(() => {
 		if (!containersData?.containers) return [];
-		let filtered = containersData.containers;
+		let filtered = [...containersData.containers];
 
 		if (searchTerm) {
 			const term = searchTerm.toLowerCase();
@@ -333,6 +339,51 @@ const Docker = () => {
 		return filtered;
 	}, [containersData, searchTerm, sortField, sortDirection]);
 
+	const matching = filteredContainers.filter((c) => eligible.has(c.id));
+	const listed =
+		updatesOnly && canManageDocker() ? matching : filteredContainers;
+	const selected = matching
+		.filter((c) => picked.includes(c.id))
+		.map((c) => c.id);
+	const all = matching.length > 0 && selected.length === matching.length;
+	const selectAll = (
+		<input
+			aria-label="Select all matching updates"
+			type="checkbox"
+			className="h-4 w-4"
+			ref={(el) => {
+				if (el) el.indeterminate = selected.length > 0 && !all;
+			}}
+			checked={all}
+			disabled={!matching.length}
+			onChange={() => setPicked(all ? [] : matching.map((c) => c.id))}
+		/>
+	);
+	function rowCheck(c) {
+		const pending = eligible.has(c.id);
+		return (
+			<input
+				aria-label={
+					"Select " + c.name + " on " + (c.host?.friendly_name || c.host_id)
+				}
+				title={pending ? "Select for update" : "No pending image update"}
+				type="checkbox"
+				className="h-4 w-4 shrink-0 disabled:opacity-30"
+				disabled={!pending}
+				checked={pending && picked.includes(c.id)}
+				onChange={() =>
+					setPicked((prev) =>
+						prev.includes(c.id)
+							? prev.filter((id) => id !== c.id)
+							: [...prev, c.id],
+					)
+				}
+			/>
+		);
+	}
+	useEffect(() => {
+		setPicked([]);
+	}, [searchTerm, statusFilter, activeTab]);
 	// Filter and sort images
 	const filteredImages = useMemo(() => {
 		if (!imagesData?.images) return [];
@@ -946,6 +997,39 @@ const Docker = () => {
 					</div>
 				</div>
 
+				{activeTab === "containers" && canManageDocker() && (
+					<div className="px-4 py-2 flex flex-wrap items-center gap-3 text-sm border-b border-secondary-200 dark:border-secondary-600">
+						{candidateError ? (
+							<span role="alert">
+								Could not check pending updates. Refresh inventory.
+							</span>
+						) : checkingCandidates ? (
+							"Loading updates…"
+						) : (
+							<>
+								<label className="flex items-center gap-2">
+									{selectAll}Select all matching updates ({matching.length})
+								</label>
+								<label className="flex items-center gap-2">
+									<input
+										type="checkbox"
+										checked={updatesOnly}
+										onChange={(e) => setUpdatesOnly(e.target.checked)}
+									/>
+									Updates only
+								</label>
+								{selected.length > 0 && (
+									<>
+										<button type="button" onClick={() => setPicked([])}>
+											Clear selection
+										</button>
+										<FleetActions containerIds={selected} />
+									</>
+								)}
+							</>
+						)}
+					</div>
+				)}
 				{/* Tab Content */}
 				<div className="p-4 flex-1 overflow-auto">
 					{/* Stacks Tab */}
@@ -973,11 +1057,11 @@ const Docker = () => {
 									Loading containers...
 								</p>
 							</div>
-						) : filteredContainers.length === 0 ? (
+						) : listed.length === 0 ? (
 							<div className="text-center py-8">
 								<Container className="h-12 w-12 mx-auto text-secondary-400" />
 								<h3 className="mt-2 text-sm font-medium text-secondary-900 dark:text-white">
-									No containers found
+									{updatesOnly ? "No matching updates" : "No containers found"}
 								</h3>
 								<p className="mt-1 text-sm text-secondary-500">
 									{searchTerm
@@ -989,9 +1073,13 @@ const Docker = () => {
 							<>
 								{/* Mobile Card Layout */}
 								<div className="md:hidden space-y-3 pb-4">
-									{filteredContainers.map((container) => (
+									{listed.map((container) => (
 										<div key={container.id} className="card p-4 space-y-3">
-											{/* Container Name */}
+											{canManageDocker() && (
+												<label className="flex items-center gap-2 text-sm">
+													{rowCheck(container)}Select for update
+												</label>
+											)}
 											<Link
 												to={`/docker/containers/${container.id}`}
 												className="flex items-center gap-3"
@@ -1110,13 +1198,14 @@ const Docker = () => {
 											</tr>
 										</thead>
 										<tbody className="bg-white dark:bg-secondary-800 divide-y divide-secondary-200 dark:divide-secondary-600">
-											{filteredContainers.map((container) => (
+											{listed.map((container) => (
 												<tr
 													key={container.id}
 													className="hover:bg-secondary-50 dark:hover:bg-secondary-700 transition-colors"
 												>
 													<td className="px-4 py-2 whitespace-nowrap">
 														<div className="flex items-center gap-2">
+															{canManageDocker() && rowCheck(container)}
 															<Container className="h-4 w-4 text-secondary-400 dark:text-white flex-shrink-0" />
 															<Link
 																to={`/docker/containers/${container.id}`}

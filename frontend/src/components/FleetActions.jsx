@@ -93,11 +93,11 @@ async function action(kind, row, scope, progress) {
 	return "unknown";
 }
 
-function Review({ kind, ids, containerId, close }) {
+function Review({ kind, ids, containerIds, close }) {
 	const dialog = useRef(null);
 	const [items, setItems] = useState(null),
 		[scope, setScope] = useState("security"),
-		[chosen, setChosen] = useState(containerId ? [containerId] : []),
+		[chosen, setChosen] = useState(containerIds || []),
 		[confirm, setConfirm] = useState(false),
 		[phase, setPhase] = useState("review"),
 		[status, setStatus] = useState({}),
@@ -114,7 +114,9 @@ function Review({ kind, ids, containerId, close }) {
 			.then((rows) => {
 				if (!ignore)
 					setItems(
-						containerId ? rows.filter((row) => row.id === containerId) : rows,
+						containerIds
+							? rows.filter((row) => containerIds.includes(row.id))
+							: rows,
 					);
 			})
 			.catch(() => {
@@ -127,10 +129,11 @@ function Review({ kind, ids, containerId, close }) {
 			ignore = true;
 			element.close();
 		};
-	}, [kind, ids, containerId]);
+	}, [kind, ids, containerIds]);
 	const selected = (items || []).filter(
 		(r) =>
 			!r.error &&
+			!r.blocked &&
 			(deploy ? chosen.includes(r.id) : !patch || batches(r, scope).length),
 	);
 	async function submit() {
@@ -202,14 +205,51 @@ function Review({ kind, ids, containerId, close }) {
 										? "No running containers."
 										: "No running containers with pending updates."
 									: null)}
+						{deploy &&
+							items &&
+							containerIds &&
+							items.length !== containerIds.length && (
+								<p role="status">
+									Some selected containers are no longer eligible. Review the
+									remaining list.
+								</p>
+							)}
+						{deploy && items && items.length > 0 && (
+							<div className="py-2 flex gap-3 items-center">
+								<strong>
+									{selected.length} selected ·{" "}
+									{items.filter((r) => r.blocked).length} blocked
+								</strong>
+								<button
+									type="button"
+									disabled={locked}
+									onClick={() => {
+										setConfirm(false);
+										setChosen(items.filter((r) => !r.blocked).map((r) => r.id));
+									}}
+								>
+									Select all available
+								</button>
+								<button
+									type="button"
+									disabled={locked}
+									onClick={() => {
+										setConfirm(false);
+										setChosen([]);
+									}}
+								>
+									Clear
+								</button>
+							</div>
+						)}
 						{items?.map((r) => (
 							<div key={r.id} className="py-3 text-sm break-words">
 								{deploy ? (
 									<label className="flex gap-3 items-center">
 										<input
 											type="checkbox"
-											disabled={locked}
-											checked={chosen.includes(r.id)}
+											disabled={locked || !!r.blocked}
+											checked={!r.blocked && chosen.includes(r.id)}
 											onChange={(e) => {
 												setConfirm(false);
 												setChosen(
@@ -225,6 +265,11 @@ function Review({ kind, ids, containerId, close }) {
 											</strong>
 											<br />
 											{r.image}
+											{r.blocked && (
+												<span className="block text-amber-700 dark:text-amber-300">
+													{r.blocked}
+												</span>
+											)}
 										</span>
 									</label>
 								) : (
@@ -299,6 +344,7 @@ function Review({ kind, ids, containerId, close }) {
 export default function FleetActions({
 	ids,
 	containerId,
+	containerIds,
 	withDocker = false,
 	rollback = false,
 }) {
@@ -310,11 +356,23 @@ export default function FleetActions({
 				type="button"
 				className="btn-outline inline-flex items-center gap-2"
 				onClick={() =>
-					setReview({ kind, containerId, ids: ids ? [...new Set(ids)] : [] })
+					setReview({
+						kind,
+						containerIds: containerId
+							? [containerId]
+							: containerIds
+								? [...containerIds]
+								: undefined,
+						ids: ids ? [...new Set(ids)] : [],
+					})
 				}
 			>
 				<Icon size={16} />
-				{containerId ? "Update" : titles[kind]}
+				{containerId
+					? "Update"
+					: containerIds
+						? "Update selected (" + containerIds.length + ")"
+						: titles[kind]}
 			</button>
 		);
 	}

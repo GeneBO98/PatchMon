@@ -128,3 +128,29 @@ it("limits a row update to the chosen container and requires confirmation", asyn
 	expect(approval.checked).toBe(false);
 	expect(api.post).not.toHaveBeenCalled();
 });
+it("scopes bulk review to picked IDs and excludes blocked agents", async () => {
+	api.get.mockResolvedValue({
+		data: ["web", "api", "legacy", "other"].map((id) => ({
+			id,
+			host: id,
+			name: id,
+			container: id,
+			image: id + ":latest",
+			blocked: id === "legacy" ? "Requires Fleet" : "",
+		})),
+	});
+	render(<FleetActions containerIds={["api", "web", "legacy"]} />);
+	fireEvent.click(screen.getByText("Update selected (3)"));
+	await screen.findByText("web:latest");
+	expect(screen.queryByText("other:latest")).toBeNull();
+	const [web, apiBox, legacy, approval] = screen.getAllByRole("checkbox");
+	expect(web.checked && apiBox.checked).toBe(true);
+	expect(legacy.disabled).toBe(true);
+	expect(legacy.checked).toBe(false);
+	fireEvent.click(approval);
+	fireEvent.click(screen.getByText("Clear"));
+	expect(approval.checked).toBe(false);
+	fireEvent.click(screen.getByText("Select all available"));
+	expect(screen.getByText("Pull & deploy (2)").disabled).toBe(true);
+	expect(api.post).not.toHaveBeenCalled();
+});

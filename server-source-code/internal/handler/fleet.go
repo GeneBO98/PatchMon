@@ -60,7 +60,7 @@ func (f Fleet) Images(w http.ResponseWriter, r *http.Request) {
 	if strings.HasSuffix(r.URL.Path, "/rollback") {
 		which = runningContainers
 	}
-	rows, err := f.DB.DB(ctx).Raw(ctx, `SELECT c.id,c.host_id,h.friendly_name,c.name,c.image_name,c.image_tag`+which+" ORDER BY h.friendly_name,c.name")
+	rows, err := f.DB.DB(ctx).Raw(ctx, `SELECT c.id,c.host_id,h.friendly_name,c.name,c.image_name,c.image_tag,coalesce(h.agent_version,'')`+which+" ORDER BY h.friendly_name,c.name")
 	if err != nil {
 		Error(w, 500, "Docker inventory unavailable")
 		return
@@ -68,12 +68,16 @@ func (f Fleet) Images(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	items := []map[string]string{}
 	for rows.Next() {
-		var id, h, n, c, i, t string
-		if rows.Scan(&id, &h, &n, &c, &i, &t) != nil {
+		var id, h, n, c, i, t, version string
+		if rows.Scan(&id, &h, &n, &c, &i, &t, &version) != nil {
 			Error(w, 500, "Invalid inventory")
 			return
 		}
-		items = append(items, map[string]string{"id": id, "host": h, "name": n, "container": c, "image": i + ":" + t})
+		blocked := ""
+		if !strings.Contains(version, "-fleet.") {
+			blocked = "Requires the Fleet agent on this host and an authorized Compose service."
+		}
+		items = append(items, map[string]string{"blocked": blocked, "id": id, "host": h, "name": n, "container": c, "image": i + ":" + t})
 	}
 	if rows.Err() != nil {
 		Error(w, 500, "Incomplete inventory")
@@ -112,6 +116,10 @@ func (f Fleet) Dispatch(w http.ResponseWriter, r *http.Request) {
 	}
 	target := ""
 	if action == "deploy" || action == "rollback" {
+		if h.AgentVersion == nil || !strings.Contains(*h.AgentVersion, "-fleet.") {
+			Error(w, 409, "Fleet agent required for Docker actions")
+			return
+		}
 		which := outdated
 		if action == "rollback" {
 			which = runningContainers
