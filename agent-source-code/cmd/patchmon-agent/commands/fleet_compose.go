@@ -29,8 +29,16 @@ func deployCompose(id string, targets []composeTarget, trusted func(string) bool
 		if err != nil || len(current) != 64 || !strings.HasPrefix(current, id) {
 			continue
 		}
-		image, err := compose("config", "--images", t.Service)
-		if err != nil || len(strings.Fields(image)) != 1 || strings.Contains(image, "@") {
+		// Compose may also return images for dependencies. Only accept the named service.
+		rendered, err := compose("config", "--format", "json", t.Service)
+		var config struct {
+			Services map[string]struct{ Image string }
+		}
+		if err != nil || json.Unmarshal([]byte(rendered), &config) != nil {
+			return "unsupported"
+		}
+		image := config.Services[t.Service].Image
+		if len(strings.Fields(image)) != 1 || strings.Contains(image, "@") || strings.HasPrefix(image, "-") {
 			return "unsupported"
 		}
 		old, err := docker("inspect", "--format", "{{.Config.Image}}", current)

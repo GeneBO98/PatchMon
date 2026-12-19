@@ -42,8 +42,8 @@ func TestFleetCompose(t *testing.T) {
 						return strings.Repeat("b", 64), nil
 					}
 					return id, nil
-				case strings.Contains(cmd, "config --images"):
-					return "example:latest", nil
+				case strings.Contains(cmd, "config --format json web"):
+					return `{"services":{"db":{"image":"db:latest"},"web":{"image":"example:latest"}}}`, nil
 				case strings.Contains(cmd, "Config.Image"):
 					if tc.mode == "other image" {
 						return "unrelated", nil
@@ -93,7 +93,9 @@ func TestCheckpoint(t *testing.T) {
 		switch {
 		case strings.HasSuffix(cmd, "ps -q web"):
 			return id, nil
-		case strings.Contains(cmd, "config --images"), strings.Contains(cmd, "Config.Image"):
+		case strings.Contains(cmd, "config --format json web"):
+			return `{"services":{"web":{"image":"demo:latest"}}}`, nil
+		case strings.Contains(cmd, "Config.Image"):
 			return "demo:latest", nil
 		case args[0] == "tag":
 			if args[1] != old {
