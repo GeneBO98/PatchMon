@@ -15,12 +15,15 @@ inventory AS (SELECT h.id,h.friendly_name AS name,h.hostname,h.ip,h.os_type AS o
  coalesce(pk.security,0) AS security,coalesce(pk.regular,0) AS regular,
  (SELECT count(*) ` + outdated + ` AND c.host_id=h.id) AS docker,
  ARRAY(SELECT g.name FROM host_group_memberships m JOIN host_groups g ON g.id=m.host_group_id WHERE m.host_id=h.id ORDER BY g.name) AS groups,
- coalesce(r.settings,'{}') AS rule
+ ARRAY(SELECT m.host_group_id FROM host_group_memberships m WHERE m.host_id=h.id) AS memberships,
+ r.host_id IS NOT NULL AS overridden,
+ coalesce(r.settings, (SELECT CASE WHEN count(*)=1 THEN jsonb_agg(gr.settings)->0 WHEN count(*)>1 THEN '{"label":"Conflicting groups","scope":"off"}'::jsonb END FROM fleet_group_rules gr JOIN host_group_memberships m ON m.host_group_id=gr.group_id WHERE m.host_id=h.id),'{}') AS rule
  FROM hosts h LEFT JOIN pk ON pk.host_id=h.id LEFT JOIN fleet_rules r ON r.host_id=h.id ORDER BY lower(h.friendly_name)),
 runs AS (SELECT p.id,p.host_id,p.patch_type,p.package_names,p.package_name,p.status,p.scheduled_at,p.updated_at,p.created_at,p.dry_run,d.until_at
  FROM patch_runs p LEFT JOIN fleet_deferrals d ON d.run=p.id
  WHERE p.status IN ('pending_approval','queued','running','pending_validation','agent_disconnected') OR p.updated_at>now()-interval '30 days' ORDER BY p.updated_at DESC)
  SELECT jsonb_build_object(
+ 'groups',coalesce((SELECT jsonb_agg(jsonb_build_object('id',g.id,'name',g.name,'rule',r.settings) ORDER BY g.name) FROM host_groups g LEFT JOIN fleet_group_rules r ON r.group_id=g.id),'[]'),
  'hosts',coalesce((SELECT jsonb_agg(i) FROM inventory i),'[]'),
  'runs',coalesce((SELECT jsonb_agg(r) FROM runs r),'[]'),
  'actions',coalesce((SELECT jsonb_agg(a) FROM (SELECT id,host_id,action,status,updated_at FROM fleet_actions ORDER BY updated_at DESC LIMIT 500) a),'[]'),
@@ -84,6 +87,17 @@ func (f Fleet) Change(w http.ResponseWriter, r *http.Request) {
 	var n int64
 	var err error
 	switch a.Kind {
+	case "inherit":
+		n, err = db.Exec(ctx, "DELETE FROM fleet_rules WHERE host_id=ANY($1::text[])", a.IDs)
+	case "group":
+		if !a.Rule.valid() || len(a.IDs) != 1 {
+			Error(w, 400, "Choose one group and a valid rule")
+			return
+		}
+		b, _ := json.Marshal(a.Rule)
+		n, err = db.Exec(ctx, `INSERT INTO fleet_group_rules(group_id,settings,actor) SELECT id,$2::jsonb,$3 FROM host_groups WHERE id=ANY($1::text[]) ON CONFLICT(group_id) DO UPDATE SET settings=excluded.settings,actor=excluded.actor,changed=now()`, a.IDs, b, actor)
+	case "clearGroup":
+		n, err = db.Exec(ctx, "DELETE FROM fleet_group_rules WHERE group_id=ANY($1::text[])", a.IDs)
 	case "policy":
 		if !a.Rule.valid() {
 			Error(w, 400, "Invalid policy")

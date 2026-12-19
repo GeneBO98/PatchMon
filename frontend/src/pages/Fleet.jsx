@@ -134,6 +134,7 @@ export default function Fleet() {
 		[columns, setColumns] = useState(initialColumns);
 	const [search, setSearch] = useState(""),
 		[filter, setFilter] = useState("All"),
+		[group, setGroup] = useState(""),
 		[picked, setPicked] = useState([]),
 		[requests, setRequests] = useState([]),
 		[due, setDue] = useState(""),
@@ -157,7 +158,7 @@ export default function Fleet() {
 					: "Loading fleet…"}
 			</p>
 		);
-	const { hosts, runs, actions, jobs, evidence } = q.data;
+	const { hosts, runs, actions, jobs, evidence, groups = [] } = q.data;
 	const ev = evidence.inventory?.data || {},
 		guests = ev.guests || [],
 		findings = evidence.risks?.data || [],
@@ -170,7 +171,9 @@ export default function Fleet() {
 			guest: g ? g.type + " " + g.id + " · " + g.node : "Unmapped",
 			vlan: g?.vlan,
 			groups: [...h.groups, ...(g?.tags || [])].join(", "),
-			policy: h.rule.label || "Unassigned",
+			policy: h.rule.label
+				? h.rule.label + (h.overridden ? " · host" : " · group")
+				: "Unassigned",
 			wave: h.rule.wave || 1,
 			backup: !fresh || !g ? "Unknown" : g.verified ? "Verified" : "Review",
 			power: g?.power,
@@ -179,6 +182,8 @@ export default function Fleet() {
 			),
 		};
 	});
+	const groupInfo = groups.find((g) => g.id === group);
+	const members = data.filter((h) => h.memberships?.includes(group));
 	const byId = new Map(data.map((h) => [h.id, h])),
 		name = (id) => byId.get(id)?.name || id;
 	const pending = runs.filter((r) => r.status === "pending_approval"),
@@ -264,7 +269,11 @@ export default function Fleet() {
 				summary +
 					"\n\n" +
 					targets
-						.map((id) => name(pending.find((r) => r.id === id)?.host_id || id))
+						.map(
+							(id) =>
+								groups.find((g) => g.id === id)?.name ||
+								name(pending.find((r) => r.id === id)?.host_id || id),
+						)
 						.join("\n"),
 			)
 		)
@@ -402,10 +411,11 @@ export default function Fleet() {
 						<article>
 							<h2>Scheduled APT requests</h2>
 							<p>
-								Select hosts below. Assignments replace their fleet rules.
-								Automatic execution requires an operator allowlist, verified
-								backup and fresh report. Reboots and Docker always require
-								approval.
+								Select hosts below. Assignments replace their fleet rules. Host
+								assignments override group rules. Multiple group rules block
+								scheduling. Automatic execution requires an operator allowlist,
+								verified backup and fresh report. Reboots and Docker always
+								require approval.
 							</p>
 							<div className="tools">
 								<label>
@@ -515,10 +525,127 @@ export default function Fleet() {
 								>
 									Assign to {chosen.length}
 								</button>
+								<button
+									disabled={!chosen.length || busy}
+									onClick={() =>
+										change(
+											"inherit",
+											chosen,
+											"Remove host overrides and use the matching group rules?",
+										)
+									}
+								>
+									Use group rules
+								</button>
 								<Link to="/patching?tab=policies">
 									PatchMon maintenance policies
 								</Link>
 							</div>
+							<div className="tools">
+								<label>
+									Group{" "}
+									<select
+										value={group}
+										onChange={(e) => setGroup(e.target.value)}
+									>
+										<option value="">Choose group</option>
+										{groups.map((g) => (
+											<option key={g.id} value={g.id}>
+												{g.name}
+											</option>
+										))}
+									</select>
+								</label>
+								{groupInfo && (
+									<>
+										<button
+											disabled={!groupInfo.rule}
+											onClick={() =>
+												setRule({ ...defaults, ...groupInfo.rule })
+											}
+										>
+											Load group rule
+										</button>
+										<button
+											disabled={busy}
+											onClick={() =>
+												change(
+													"group",
+													[group],
+													"Apply " +
+														rule.label +
+														" · " +
+														rule.scope +
+														" · " +
+														(rule.auto
+															? "automatic when eligible"
+															: "manual approval") +
+														" to current and future members of " +
+														groupInfo.name +
+														"? " +
+														members
+															.map(
+																(h) =>
+																	h.name + (h.overridden ? " (override)" : ""),
+															)
+															.join(", "),
+												)
+											}
+										>
+											Assign group rule
+										</button>
+										<button
+											disabled={busy || !groupInfo.rule}
+											onClick={() =>
+												change(
+													"clearGroup",
+													[group],
+													"Remove rule from " +
+														groupInfo.name +
+														"? Other group rules may take effect.",
+												)
+											}
+										>
+											Remove rule
+										</button>
+										<button
+											disabled={busy || !chosen.length}
+											onClick={() => {
+												if (
+													window.confirm(
+														"Add to " +
+															groupInfo.name +
+															" and inherit any applicable policies? " +
+															chosen.map(name).join(", "),
+													)
+												)
+													run(async () => {
+														let n = 0;
+														for (const id of chosen) {
+															const current = byId.get(id).memberships;
+															if (!current.includes(group)) {
+																await adminHostsAPI.updateGroups(id, [
+																	...current,
+																	group,
+																]);
+																n++;
+															}
+														}
+														return n + " memberships added";
+													});
+											}}
+										>
+											Add selected to group
+										</button>
+									</>
+								)}
+								<Link to="/hosts">Manage groups</Link>
+							</div>
+							<p>
+								{members
+									.map((h) => h.name + (h.overridden ? " (override)" : ""))
+									.join(" · ")}
+							</p>
 						</article>
 					)}
 					<div className="tools">

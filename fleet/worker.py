@@ -115,6 +115,8 @@ def notify(message):
     if not cfg.get("discord"):
         return
     url = pathlib.Path(cfg["discord"]).read_text().strip()
+    if url.startswith('"'):
+        url = json.loads(url)
     if not url.startswith("https://discord.com/api/webhooks/"):
         raise ValueError("Unexpected webhook origin")
     request(
@@ -123,6 +125,7 @@ def notify(message):
             "content": message[:1600] + "\n" + cfg["public"] + "/fleet?tab=Approvals",
             "allowed_mentions": {"parse": []},
         },
+        headers={"User-Agent": "PatchMonFleet/1.0"},
     )
 
 
@@ -358,7 +361,17 @@ def tick():
     failed += [
         a
         for a in snap["actions"]
-        if a["status"] in ("failed", "disabled", "unknown")
+        if a["status"]
+        in (
+            "failed",
+            "disabled",
+            "unknown",
+            "unhealthy",
+            "offline",
+            "unsupported",
+            "no-checkpoint",
+            "not-configured",
+        )
         and age(a["updated_at"]) < 86400
     ]
     pending = [
@@ -372,7 +385,7 @@ def tick():
         cache.get("seen", [])
     ):
         notify(
-            f"Fleet · {len(hosts)} hosts · {len(pending)} approvals · {len(failed)} failures in 24h · {sum(h['security'] for h in hosts)} security updates · {sum(bool(h['reboot']) for h in hosts)} reboots · {sum(h['docker'] for h in hosts)} Docker updates"
+            f"PatchMon fleet · {len(hosts)} hosts · {len(pending)} approvals · {len(failed)} failures in 24h · {sum(h['security'] for h in hosts)} security updates · {sum(bool(h['reboot']) for h in hosts)} reboots · {sum(h['docker'] for h in hosts)} Docker updates"
         )
         cache.update(digest=now().date().isoformat(), seen=seen)
         save(path, cache)
