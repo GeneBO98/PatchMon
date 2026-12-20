@@ -54,13 +54,21 @@ const outdated = ` FROM docker_containers c JOIN hosts h ON h.id=c.host_id
 
 const runningContainers = " FROM docker_containers c JOIN hosts h ON h.id=c.host_id WHERE lower(c.status)='running' "
 
+// An optional administrator inventory narrows the selection. The local agent
+// still verifies service identity and its own policy at dispatch time.
+const dockerRestriction = `coalesce((SELECT CASE
+ WHEN data->'holds'->h.id ? ltrim(c.name,'/') THEN data->'holds'->h.id->>ltrim(c.name,'/')
+ WHEN data->'hosts' ? h.id AND NOT coalesce((data->'hosts'->h.id) ? ltrim(c.name,'/'),false)
+ THEN 'Outside the approved Compose list'
+ ELSE '' END FROM fleet_evidence WHERE id='compose-policy'), '')`
+
 func (f Fleet) Images(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	which := outdated
 	if strings.HasSuffix(r.URL.Path, "/rollback") {
 		which = runningContainers
 	}
-	rows, err := f.DB.DB(ctx).Raw(ctx, `SELECT c.id,c.host_id,h.friendly_name,c.name,c.image_name,c.image_tag,coalesce(h.agent_version,'')`+which+" ORDER BY h.friendly_name,c.name")
+	rows, err := f.DB.DB(ctx).Raw(ctx, `SELECT c.id,c.host_id,h.friendly_name,c.name,c.image_name,c.image_tag,coalesce(h.agent_version,''),`+dockerRestriction+which+" ORDER BY h.friendly_name,c.name")
 	if err != nil {
 		Error(w, 500, "Docker inventory unavailable")
 		return
@@ -68,12 +76,11 @@ func (f Fleet) Images(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	items := []map[string]string{}
 	for rows.Next() {
-		var id, h, n, c, i, t, version string
-		if rows.Scan(&id, &h, &n, &c, &i, &t, &version) != nil {
+		var id, h, n, c, i, t, version, blocked string
+		if rows.Scan(&id, &h, &n, &c, &i, &t, &version, &blocked) != nil {
 			Error(w, 500, "Invalid inventory")
 			return
 		}
-		blocked := ""
 		if !strings.Contains(version, "-fleet.") {
 			blocked = "Requires the Fleet agent on this host and an authorized Compose service."
 		}
@@ -124,8 +131,13 @@ func (f Fleet) Dispatch(w http.ResponseWriter, r *http.Request) {
 		if action == "rollback" {
 			which = runningContainers
 		}
-		if db.RawQueryRow(ctx, "SELECT c.container_id"+which+" AND c.host_id=$1 AND c.id=$2", h.ID, req.Target).Scan(&target) != nil || target == "" {
+		var restriction string
+		if db.RawQueryRow(ctx, "SELECT c.container_id,"+dockerRestriction+which+" AND c.host_id=$1 AND c.id=$2", h.ID, req.Target).Scan(&target, &restriction) != nil || target == "" {
 			Error(w, 409, "Refresh Docker inventory")
+			return
+		}
+		if restriction != "" {
+			Error(w, 409, restriction)
 			return
 		}
 	}

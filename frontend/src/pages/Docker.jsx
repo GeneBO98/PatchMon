@@ -71,10 +71,15 @@ const Docker = () => {
 	} = useQuery({
 		queryKey: ["docker", "fleet", "images"],
 		queryFn: async () => (await api.get("/fleet/images")).data,
-		enabled: activeTab === "containers" && canManageDocker(),
+		enabled: canManageDocker(),
 		refetchInterval: 30000,
 	});
-	const eligible = new Set(candidates.map((row) => row.id));
+	const blocked = new Map(
+		candidates.filter((r) => r.blocked).map((r) => [r.id, r.blocked]),
+	);
+	const eligible = new Set(
+		candidates.filter((r) => !r.blocked).map((row) => row.id),
+	);
 	const [picked, setPicked] = useState([]);
 	const [updatesOnly, setUpdatesOnly] = useState(false);
 
@@ -131,6 +136,7 @@ const Docker = () => {
 			return response.data;
 		},
 		enabled: activeTab === "containers" || activeTab === "stacks",
+		refetchInterval: 30000,
 	});
 
 	// Fetch images
@@ -366,7 +372,10 @@ const Docker = () => {
 				aria-label={
 					"Select " + c.name + " on " + (c.host?.friendly_name || c.host_id)
 				}
-				title={pending ? "Select for update" : "No pending image update"}
+				title={
+					blocked.get(c.id) ||
+					(pending ? "Select for update" : "No pending image update")
+				}
 				type="checkbox"
 				className="h-4 w-4 shrink-0 disabled:opacity-30"
 				disabled={!pending}
@@ -830,7 +839,7 @@ const Docker = () => {
 						</div>
 						<div className="w-0 flex-1">
 							<p className="text-sm text-secondary-500 dark:text-white">
-								Updates Available
+								Image updates
 							</p>
 							<p className="text-xl font-semibold text-secondary-900 dark:text-white">
 								{dashboardLoading ? (
@@ -841,6 +850,13 @@ const Docker = () => {
 							</p>
 							{!dashboardLoading && (
 								<p className="text-xs text-secondary-500 dark:text-white">
+									{canManageDocker() &&
+										!checkingCandidates &&
+										!candidateError && (
+											<span className="block">
+												{eligible.size} selectable · {blocked.size} blocked
+											</span>
+										)}{" "}
 									{dashboard?.stats?.containersNeedingRecreate || 0} container
 									{dashboard?.stats?.containersNeedingRecreate === 1 ? "" : "s"}{" "}
 									to recreate
@@ -1016,8 +1032,14 @@ const Docker = () => {
 										checked={updatesOnly}
 										onChange={(e) => setUpdatesOnly(e.target.checked)}
 									/>
-									Updates only
+									Selectable only
 								</label>
+								{blocked.size > 0 && (
+									<span>
+										{filteredContainers.filter((c) => blocked.has(c.id)).length}{" "}
+										blocked in this view
+									</span>
+								)}
 								{selected.length > 0 && (
 									<>
 										<button type="button" onClick={() => setPicked([])}>
@@ -1122,6 +1144,11 @@ const Docker = () => {
 
 											{/* Actions */}
 											<div className="flex items-center justify-end gap-3 pt-2 border-t border-secondary-200 dark:border-secondary-600">
+												{blocked.has(container.id) && (
+													<span className="text-xs text-amber-700 dark:text-amber-300 whitespace-normal">
+														{blocked.get(container.id)}
+													</span>
+												)}
 												{eligible.has(container.id) && (
 													<FleetActions containerId={container.id} />
 												)}
@@ -1235,6 +1262,11 @@ const Docker = () => {
 													</td>
 													<td className="px-4 py-2 whitespace-nowrap text-center">
 														<div className="flex items-center justify-center gap-3">
+															{blocked.has(container.id) && (
+																<span className="text-xs text-amber-700 dark:text-amber-300 whitespace-normal">
+																	{blocked.get(container.id)}
+																</span>
+															)}
 															{eligible.has(container.id) && (
 																<FleetActions containerId={container.id} />
 															)}

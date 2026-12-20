@@ -23,7 +23,7 @@ it("selects matching outdated containers across hosts and resets selection on se
 	HTMLDialogElement.prototype.close = function () {
 		this.open = false;
 	};
-	const rows = ["web", "worker", "current"].map((id) => ({
+	const rows = ["web", "worker", "blocked", "current"].map((id) => ({
 		id,
 		name: id,
 		host_id: id,
@@ -35,14 +35,13 @@ it("selects matching outdated containers across hosts and resets selection on se
 		data: path.startsWith("/docker/containers")
 			? { containers: rows }
 			: path === "/fleet/images"
-				? rows
-						.slice(0, 2)
-						.map((r) => ({
-							...r,
-							host: r.id,
-							container: r.name,
-							image: r.name + ":latest",
-						}))
+				? rows.slice(0, 3).map((r) => ({
+						...r,
+						host: r.id,
+						blocked: r.id === "blocked" ? "Not authorized" : "",
+						container: r.name,
+						image: r.name + ":latest",
+					}))
 				: {},
 	}));
 	render(
@@ -54,6 +53,9 @@ it("selects matching outdated containers across hosts and resets selection on se
 	);
 	await screen.findByText(/Select all matching updates \(2\)/);
 	const [mobile, desktop] = screen.getAllByLabelText("Select web on web");
+	expect(
+		screen.getAllByLabelText("Select blocked on blocked")[0].disabled,
+	).toBe(true);
 	fireEvent.click(mobile);
 	expect(desktop.checked).toBe(true);
 	expect(

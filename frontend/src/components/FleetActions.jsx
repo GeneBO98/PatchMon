@@ -173,7 +173,7 @@ function Review({ kind, ids, containerIds, close }) {
 								: kind === "rollback"
 									? "Only opted-in services with a matching local checkpoint can roll back. This recreates the service and does not reverse migrations or restore data. Verify compatibility and backups first."
 									: deploy
-										? "Running containers with an available update or stale image. Only locally authorized Compose services can be recreated. Deployment may cause downtime."
+										? "Keep this window open until the batch finishes. Services run one at a time. Deployment can cause downtime. Verify application health afterward."
 										: "Each selected Linux agent will request an immediate restart. Requests are sent in sequence without waiting for hosts to return."}
 						</p>
 						{patch && (

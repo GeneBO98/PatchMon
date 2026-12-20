@@ -41,3 +41,23 @@ func TestFleetRule(t *testing.T) {
 		t.Fatal("invalid hour")
 	}
 }
+func TestFleetDockerRestrictions(t *testing.T) {
+	db := pgtest.OpenEmpty(t)
+	ctx := context.Background()
+	for _, tc := range []struct{ data, want string }{
+		{`{}`, ""},
+		{`{"hosts":{"host":["app"]}}`, ""},
+		{`{"hosts":{"host":["other"]}}`, "Outside the approved Compose list"},
+		{`{"hosts":{"host":["app"]},"holds":{"host":{"app":"Registry unavailable"}}}`, "Registry unavailable"},
+	} {
+		_, err := db.Exec(ctx, "INSERT INTO fleet_evidence(id,data) VALUES('compose-policy',$1::jsonb) ON CONFLICT(id) DO UPDATE SET data=excluded.data", tc.data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var reason string
+		err = db.RawQueryRow(ctx, "SELECT "+dockerRestriction+" FROM (SELECT 'host'::text AS id) h CROSS JOIN (SELECT '/app'::text AS name) c").Scan(&reason)
+		if err != nil || reason != tc.want {
+			t.Fatal(err, reason, tc.want)
+		}
+	}
+}
