@@ -236,7 +236,7 @@ def rolling(job):
         if reboot:
             if not h["boot_time"] or not h["reboot"]:
                 raise ValueError("Reboot evidence missing")
-            run = api("fleet/reboot", {"host": h["id"], "confirm": "reboot"})["id"]
+            run = api("fleet/reboot", {"host": h["id"], "confirm": "reboot", "manual": True})["id"]
         else:
             row = next(
                 r
