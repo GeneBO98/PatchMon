@@ -22,6 +22,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import UpdateStatusBadge, {
 	RecreateNeededBadge,
 } from "../components/docker/UpdateStatusBadge";
+import DockerManagement from "../components/docker/DockerManagement";
 import FleetActions from "../components/FleetActions";
 import ModalPortal from "../components/ui/ModalPortal";
 import { useAuth } from "../contexts/AuthContext";
@@ -48,6 +49,7 @@ const VALID_DOCKER_TABS = [
 	"volumes",
 	"networks",
 	"hosts",
+	"management",
 ];
 
 const Docker = () => {
@@ -883,6 +885,7 @@ const Docker = () => {
 						{ id: "volumes", label: "Volumes", icon: HardDrive },
 						{ id: "networks", label: "Networks", icon: Network },
 						{ id: "hosts", label: "Hosts", icon: Server },
+						...(canManageDocker() ? [{ id: "management", label: "Management", icon: HardDrive }] : []),
 					].map((tab) => {
 						const Icon = tab.icon;
 						return (
@@ -921,7 +924,7 @@ const Docker = () => {
 				</nav>
 			</div>
 
-			{/* Docker List */}
+			{activeTab === "management" && canManageDocker() ? <DockerManagement /> : (
 			<div className="card flex-1 flex flex-col overflow-hidden min-h-0">
 				{/* Filters and Search */}
 				<div className="p-4 border-b border-secondary-200 dark:border-secondary-600">
@@ -2274,7 +2277,7 @@ const Docker = () => {
 				</div>
 			</div>
 
-			{/* Delete Container Modal */}
+			)}
 
 			{/* Delete Container Modal */}
 			{deleteContainerModal && (
