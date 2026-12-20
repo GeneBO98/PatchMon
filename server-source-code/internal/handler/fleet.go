@@ -96,11 +96,36 @@ func (f Fleet) Images(w http.ResponseWriter, r *http.Request) {
 	JSON(w, 200, items)
 }
 
+// Only locally verified guest IDs may receive a manual reboot.
+func (f Fleet) rebootBlock(r *http.Request, id string) string {
+	ctx := r.Context()
+	var reason string
+	err := f.DB.DB(ctx).RawQueryRow(ctx, `SELECT CASE
+ WHEN status <> 'active' THEN 'Host is inactive'
+ WHEN coalesce(agent_version,'') NOT LIKE '%-fleet.%' THEN 'Upgrade the agent to enable manual reboots'
+ WHEN NOT EXISTS (SELECT 1 FROM fleet_evidence WHERE id='manual-reboot' AND data->'guests' ? hosts.id) THEN 'Protected or unverified host'
+ WHEN EXISTS(SELECT 1 FROM patch_runs WHERE host_id=hosts.id AND status IN ('running','queued','validating')) THEN 'Patch operation in progress'
+ ELSE '' END FROM hosts WHERE id=$1`, id).Scan(&reason)
+	if err != nil {
+		return "Cannot verify reboot permissions"
+	}
+	return reason
+}
+func (f Fleet) RebootReview(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	h, ok := loadHost(w, r, f.Patch.hosts, id)
+	if !ok {
+		return
+	}
+	JSON(w, 200, map[string]any{"name": h.FriendlyName, "blocked": f.rebootBlock(r, id)})
+}
+
 func (f Fleet) Dispatch(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Host    string
 		Target  string
 		Confirm string
+		Manual  bool
 	}
 	ctx := r.Context()
 	db := f.DB.DB(ctx)
@@ -123,6 +148,16 @@ func (f Fleet) Dispatch(w http.ResponseWriter, r *http.Request) {
 	if actor == "" || h.Status != "active" {
 		Error(w, 409, "Active host and user required")
 		return
+	}
+	if action == "reboot" {
+		if !req.Manual || req.Target != "" {
+			Error(w, 400, "Refresh and confirm a new manual reboot")
+			return
+		}
+		if reason := f.rebootBlock(r, h.ID); reason != "" {
+			Error(w, 409, reason)
+			return
+		}
 	}
 	target := ""
 	if action == "deploy" || action == "rollback" {

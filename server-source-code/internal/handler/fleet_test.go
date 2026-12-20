@@ -71,6 +71,7 @@ func TestFleetRoundTrip(t *testing.T) {
 	f := Fleet{Patch: &PatchingHandler{hosts: store.NewHostsStore(d), registry: reg}, DB: d}
 	router := chi.NewRouter()
 	router.Post("/reboot", f.Dispatch)
+	router.Get("/reboot/{id}", f.RebootReview)
 	router.Post("/{id}/result", f.Result)
 	router.Get("/{id}/status", f.Status)
 	router.Get("/{id}/packages", f.Packages)
@@ -94,6 +95,19 @@ func TestFleetRoundTrip(t *testing.T) {
 	call("GET", "/images", "", 200)
 	call("POST", "/reboot", "{}", 400)
 	body := `{"host":"` + id + `","confirm":"reboot"}`
+	call("POST", "/reboot", body, 400)
+	body = `{"host":"` + id + `","confirm":"reboot","manual":true}`
+	call("POST", "/reboot", body, 409)
+	if _, err = d.Exec(ctx, "UPDATE hosts SET agent_version='2.1.9-fleet.test' WHERE id=$1", id); err != nil {
+		t.Fatal(err)
+	}
+	call("POST", "/reboot", body, 409)
+	if _, err = d.Exec(ctx, `INSERT INTO fleet_evidence(id,data) VALUES ('manual-reboot',jsonb_build_object('guests',jsonb_build_array($1::text)))`, id); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(call("GET", "/reboot/"+id, "", 200), `"blocked":""`) {
+		t.Fatal("guest not eligible")
+	}
 	call("POST", "/reboot", body, 202)
 	call("POST", "/reboot", body, 409)
 	var msg map[string]string
@@ -105,8 +119,8 @@ func TestFleetRoundTrip(t *testing.T) {
 	claim := `{"status":"running","action":"reboot"}`
 	call("POST", path+"/result", claim, 200)
 	call("POST", path+"/result", claim, 409)
-	call("POST", path+"/result", `{"status":"disabled","action":"reboot"}`, 200)
-	if !strings.Contains(call("GET", path+"/status", "", 200), "disabled") {
+	call("POST", path+"/result", `{"status":"reboot-requested","action":"reboot"}`, 200)
+	if !strings.Contains(call("GET", path+"/status", "", 200), "reboot-requested") {
 		t.Fatal("wrong outcome")
 	}
 }

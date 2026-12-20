@@ -84,6 +84,7 @@ it("requires approval for every reboot batch", async () => {
 		host: "abc",
 		target: "",
 		confirm: "reboot",
+		manual: true,
 	});
 	await screen.findByText(/Unknown result/);
 });
@@ -152,5 +153,16 @@ it("scopes bulk review to picked IDs and excludes blocked agents", async () => {
 	expect(approval.checked).toBe(false);
 	fireEvent.click(screen.getByText("Select all available"));
 	expect(screen.getByText("Pull & deploy (2)").disabled).toBe(true);
+	expect(api.post).not.toHaveBeenCalled();
+});
+
+it("excludes protected systems before confirmation", async () => {
+	api.get.mockResolvedValue({
+		data: { name: "host1", blocked: "Protected or unverified host" },
+	});
+	render(<FleetActions ids={["abc"]} />);
+	fireEvent.click(screen.getByText("Reboot hosts"));
+	await screen.findByText("Protected or unverified host");
+	expect(screen.getByText("Reboot hosts (0)").disabled).toBe(true);
 	expect(api.post).not.toHaveBeenCalled();
 });

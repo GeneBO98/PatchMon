@@ -35,12 +35,13 @@ async function targets(kind, ids) {
 	const rows = [];
 	for (const id of ids) {
 		try {
-			const path = kind === "patch" ? "/fleet/packages/" : "/hosts/";
+			const path = kind === "patch" ? "/fleet/packages/" : "/fleet/reboot/";
 			const { data } = await api.get(path + encodeURIComponent(id));
 			rows.push({
 				id,
 				host: id,
 				name: data.friendly_name || data.name,
+				blocked: data.blocked,
 				security: data.security,
 				regular: data.regular,
 			});
@@ -80,6 +81,7 @@ async function action(kind, row, scope, progress) {
 		host: row.host,
 		target: kind === "deploy" || kind === "rollback" ? row.id : "",
 		confirm: kind,
+		...(kind === "reboot" ? { manual: true } : {}),
 	});
 	for (let i = 0; i < 245; i++) {
 		await new Promise((resolve) => setTimeout(resolve, 3000));
@@ -87,6 +89,14 @@ async function action(kind, row, scope, progress) {
 		if (result.status === "sent" || result.status === "running") {
 			progress(result.status);
 			continue;
+		}
+		if (kind === "reboot") {
+			if (result.status === "disabled")
+				return "Reboot blocked by the local agent policy";
+			if (result.status === "reboot-requested")
+				return "Restart requested. Reconnection has not been verified.";
+			if (result.status === "unknown")
+				return "No confirmation received. Check uptime before retrying.";
 		}
 		return result.status;
 	}
@@ -174,7 +184,7 @@ function Review({ kind, ids, containerIds, close }) {
 									? "Only opted-in services with a matching local checkpoint can roll back. This recreates the service and does not reverse migrations or restore data. Verify compatibility and backups first."
 									: deploy
 										? "Keep this window open until the batch finishes. Services run one at a time. Deployment can cause downtime. Verify application health afterward."
-										: "Each selected Linux agent will request an immediate restart. Requests are sent in sequence without waiting for hosts to return."}
+										: "Each eligible Linux agent will request an immediate restart. Requests are sent in sequence without waiting for hosts to return."}
 						</p>
 						{patch && (
 							<div className="flex flex-wrap gap-2">
@@ -273,7 +283,17 @@ function Review({ kind, ids, containerIds, close }) {
 										</span>
 									</label>
 								) : (
-									<strong>{r.name}</strong>
+									<>
+										<strong>{r.name}</strong>
+										{kind === "reboot" && !r.error && !status[r.id] && (
+											<p>
+												{r.blocked ||
+													(busy
+														? "Waiting to send"
+														: "Eligible for manual restart")}
+											</p>
+										)}
+									</>
 								)}
 								{r.error ||
 									(patch && (
@@ -301,7 +321,7 @@ function Review({ kind, ids, containerIds, close }) {
 								I approve{" "}
 								{deploy
 									? "recreating the selected services"
-									: "restarting the listed hosts"}{" "}
+									: "restarting the eligible hosts"}{" "}
 								now.
 							</label>
 						)}

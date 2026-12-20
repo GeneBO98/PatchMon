@@ -659,6 +659,7 @@ func NewRouter(ctx context.Context, cfg *config.Config, db *database.DB, rdb *re
 			})
 			r.With(middleware.RequirePermission("can_manage_patching", permissionsStore), hostctx.RequireModule("patching")).Get("/fleet/packages/{id}", fleet.Packages)
 			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore), middleware.RequirePermission("can_manage_patching", permissionsStore), hostctx.RequireModule("patching")).Post("/fleet/reboot", fleet.Dispatch)
+			r.With(middleware.RequirePermission("can_manage_hosts", permissionsStore), middleware.RequirePermission("can_manage_patching", permissionsStore), hostctx.RequireModule("patching")).Get("/fleet/reboot/{id}", fleet.RebootReview)
 			r.With(middleware.RequirePermission("can_manage_docker", permissionsStore), hostctx.RequireModule("docker")).Get("/fleet/images", fleet.Images)
 			r.With(middleware.RequirePermission("can_manage_docker", permissionsStore), hostctx.RequireModule("docker")).Get("/fleet/management", fleet.Images)
 			r.With(middleware.RequirePermission("can_manage_docker", permissionsStore), middleware.RequirePermission("can_manage_settings", permissionsStore), hostctx.RequireModule("docker")).Post("/fleet/management", fleet.DockerPolicy)
