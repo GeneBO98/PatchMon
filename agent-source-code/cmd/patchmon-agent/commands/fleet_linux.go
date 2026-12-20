@@ -13,9 +13,10 @@ import (
 )
 
 type fleetPolicy struct {
-	Reboot   bool
-	Rollback bool
-	Compose  []composeTarget
+	ManagedDocker bool
+	Reboot        bool
+	Rollback      bool
+	Compose       []composeTarget
 }
 
 func trustedFile(path string) bool {
@@ -56,8 +57,17 @@ func executeFleet(parent context.Context, a fleetRequest) string {
 	if a.Action == "rollback" && !cfg.Rollback {
 		return "disabled"
 	}
-	return deployCompose(a.Container, cfg.Compose, trustedFile, a.Action == "rollback", cfg.Rollback, func(args ...string) (string, error) {
+	docker := func(args ...string) (string, error) {
 		out, err := exec.CommandContext(ctx, "docker", args...).Output()
 		return strings.TrimSpace(string(out)), err
-	})
+	}
+	result := deployCompose(a.Container, cfg.Compose, trustedFile, a.Action == "rollback", cfg.Rollback, docker)
+	if result != "not-configured" || !cfg.ManagedDocker || a.Action != "deploy" || !containerID.MatchString(a.Container) {
+		return result
+	}
+	t, status := managedTarget(ctx, a.Container, docker)
+	if status != "" {
+		return status
+	}
+	return deployCompose(a.Container, []composeTarget{t}, trustedFile, false, cfg.Rollback, docker)
 }
